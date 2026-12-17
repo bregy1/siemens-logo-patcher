@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>id</key>
+	<string>9.0.0.0-mac-arm64</string>
+	<key>revision</key>
+	<string>1</string>
+	<key>displayName</key>
+	<string>LOGO!Soft Comfort V9.0</string>
+	<key>arch</key>
+	<string>arm64</string>
+	<key>mainClass</key>
+	<string>Start</string>
+	<key>problem</key>
+	<string>Siemens ships LOGOComfort.app with an incomplete code signature, so macOS refuses to open it. This patch installs a new, sealed launcher that starts the unchanged Siemens program with Siemens' own settings.</string>
+	<!-- All files must match exactly. classes.jar identifies the version, java the chip type. -->
+	<key>fingerprints</key>
+	<array>
+		<dict>
+			<key>path</key>
+			<string>lib/classes.jar</string>
+			<key>sha256</key>
+			<string>9690b1ce2edfdbed8f2de96694438e8e788b2c588af6bae812fec713fa856a2b</string>
+		</dict>
+		<dict>
+			<key>path</key>
+			<string>jre/Contents/Home/bin/java</string>
+			<key>sha256</key>
+			<string>a3e300a4bb44c18ee6cd57a9e37465fe0e572758ec0729af17864e1d2fc79a5d</string>
+		</dict>
+	</array>
+	<key>defaultFolders</key>
+	<array>
+		<string>~/Applications/LOGOComfort_V9.0</string>
+		<string>/Applications/LOGOComfort_V9.0</string>
+	</array>
+</dict>
+</plist>
