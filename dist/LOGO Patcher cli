@@ -1,0 +1,278 @@
+#!/bin/sh
+# LOGO Patcher cli 1.3
+# Patches LOGO!Soft Comfort without a window, for example from device management (MDM).
+# Contains everything it needs, so this one file is enough.
+#
+# Usage:
+#   "LOGO Patcher cli"                       patch every installation in the default folders
+#   "LOGO Patcher cli" apply  [--folder F]   the same, or only folder F
+#   "LOGO Patcher cli" status [--folder F]   show the state; exit 0 only if all are patched
+#   "LOGO Patcher cli" undo   [--folder F]   remove the patch
+#   "LOGO Patcher cli" list                  supported versions and their default folders
+#   "LOGO Patcher cli" --help | --version
+#
+# Run as root (as device management does), the default folders of every user are covered,
+# and the new files belong to the user who owns the installation.
+# Installations that are already patched are skipped, so it is safe to run it repeatedly.
+#
+# Exit codes: 0 ok, 2 wrong usage, 3 this file is damaged, 10 no installation found,
+#   11 version not supported, 12 wrong chip type, 14 program is open, 15 macOS refused the change,
+#   16 check after patching failed, 17 files carry the download flag,
+#   19 Siemens setup folder instead of an installation, 20 status: not everything is patched
+VERSION="1.3"
+PAYLOAD_SHA256="f934fa42534bf5e42535afa0d87c36b2b6dd4d682eb25226977d20f87df06241"
+PATH="$PATH:/usr/bin:/bin:/usr/sbin:/sbin"
+
+usage() { cat <<'__LOGO_USAGE__'
+LOGO Patcher cli 1.3
+Patches LOGO!Soft Comfort without a window, for example from device management (MDM).
+Contains everything it needs, so this one file is enough.
+
+Usage:
+  "LOGO Patcher cli"                       patch every installation in the default folders
+  "LOGO Patcher cli" apply  [--folder F]   the same, or only folder F
+  "LOGO Patcher cli" status [--folder F]   show the state; exit 0 only if all are patched
+  "LOGO Patcher cli" undo   [--folder F]   remove the patch
+  "LOGO Patcher cli" list                  supported versions and their default folders
+  "LOGO Patcher cli" --help | --version
+
+Run as root (as device management does), the default folders of every user are covered,
+and the new files belong to the user who owns the installation.
+Installations that are already patched are skipped, so it is safe to run it repeatedly.
+
+Exit codes: 0 ok, 2 wrong usage, 3 this file is damaged, 10 no installation found,
+  11 version not supported, 12 wrong chip type, 14 program is open, 15 macOS refused the change,
+  16 check after patching failed, 17 files carry the download flag,
+  19 Siemens setup folder instead of an installation, 20 status: not everything is patched
+__LOGO_USAGE__
+}
+
+# Engine and patches, packed by build.sh. Kept in the script itself (not read from the file),
+# so it also works when device management passes the script in through standard input.
+payload() { cat <<'__LOGO_PAYLOAD__'
+H4sIAI5YJGsAA+19W2wcyXaYfG0H2LFz/ZF8ODZgl0bUkiOye94ckiK1d8SHxF2K5HJI7WpXe4ma
+7pqZJvsx6u7hkBK1MODPGAbyEyT5SD7jD8OGHdwguID9dT8MBwgMfwawv5Ig8OPDdmL4gQA5p6q6
+p7tnpmeolbjeNXtXnH6cqjp13qequrpLfa3DXNXr3HpnR6FQqFWrBH/hSP4Wa5VKgRSr5WKxUK2U
+ioukUCwXK4u3SOHdoTQ4ep5PXUDFdRw/Da7fYcxMeZ7s3DfkuHM73zTsfJN6ncwdsrP3aI/sC5Eg
+zG4bNlPJ5hlzL/yOYbeJ36E+0Y1Wi7keaTK/z5hN4LFnOLZHDPjfJl1e3MuvGvqDvAqVbvvEsc0L
+Qj2vZzGPNAxmMdubJS3H1KEdk144PX+FmEYzr5kAxTz1hLqE2jo5cVl+3bF9Zvte/rFjMagQqiSy
+FZRbKOf5JHZ4vW7XcX2mh7itEENfIDa12ALRWYv2TF827yWraxnQbuxoGS60EC9G+obfARShxyBA
+pkl9aIbMtRwXiMTgqa07/dyouhWAHtTNkLjT1H2fuD0baEhQUBeI4fO6Uw/Nwe5zfGRfidMi2HzP
+w4sQW82xLKS2CfwO0B3CHVDxex5ZFVU9gId9lAbBdBAPTzbyQbIg7XaB+9GCsl+8bZP2bIRMluoB
+AUmslMs833FZpD/Ed0jH6QMxSJ96XDL2en63x7H6aPPZ2hk1e4x3y1sgnsOLAjqSPUQDGntYAdy3
+sBvUvgCE7HaPtlHSyOY5VK05OgMBKhDndIEUC8R2hJ4IHOBWMRAzeOQPhA+elEjfdUBvtI7RJf5F
+ly3wbhYrpOs6bZdaiCjw1QblAvAqsai214CetoBDuuBNB/ABqQW7CKTRTglt+dBzTilUyRY1TGhL
+1FsDCTNBxTzfAPJq1AXZwkqgs7bpUJ20TIoNLXFMBbWDssuCiYYQGKmkxGN+rxt2FUsl5HKBBJ3s
+eUC1DBQgSg+q3GBnhsagRzbchrp87ChUqLlG1/ekjBPLsA2LmmS/fvhYJfVul9k6kg6YxahrGtwO
++a4RdgpYp2YQei07gz8r+Z7nog1bEX/wyuNn+Debebx5sAmgc5pO4K9uuGgE4LSQzWXJ+++Tbl8n
+yn4ui3WuP95sAOwrZO+xvF5RZrCKvDRrr7OZ+v7+WhZB1h0LNMhXQaKymcZh/RAaUk2n7ShSjrOZ
+jEcv5nKEvAKGG7bfIrN3vbW73nN7FlAoZuFPKXufvM7oBhNgAE8ONhtHO4fy2edEseH0VXlFeZ0l
+XyDKCLOxeVjf3oEHZYBhKKZYH1bVZr5s0ewBxYjCzn2Xaj6vj7i0TxSHKAgu+qR20YBmSelBXmdn
+ebtnmlhNBzwC1AMYwVnPIgolpeqiwDoCSi6JBvqm6LNkliitIhZl512wJrywRj0myoB2zX6Zn72X
+i1ACifB478lmfuZV8c7zL/PQwfv3yRBIkd9mHtWwdvBSxikjopEF0oTWpVUk2S/zWbRTto7GyJXG
+FY3drAeGwgrshipd3fFRY/OgcbyxfYBiz51UYBJ9MDboNUCfQVKR80I9QMlRcsFh8SZV2dljUAfs
+cIYQ09FAnjtwFu18Bg2yIEBGWGejBbwFkTRA/nogi2tgYb4gl5chx+MYCvbfR+TsTOiZANsOknYE
+eP4IjfzrbP5e/j4YgMzAL3RQxjt3gdz3OQqvOnfu3EPir5FGh7pgeDgeAyYIce0M2BRWpjs2kxfM
+hN4my8S5ex/ME7CSF4hxOdQH/hA5nXmdASY9BttsoVEGv8XJzyUWmAmOtM1cXoEHEHAz4hY+IPvi
+QdYSFg78BNirrJrxNHAgMT6BMQO7vlaAG/bazBwoj0Ak2kAOqWFzGCT43JyBzLoPJVcJ+GVjfj6X
+C0nMeYrKg/qWH1OjOmOo0JVOLssZn00BA/UDvctJ1QdUZ+bmnFMyT4o5lCTJAKZ1HCgPD2bA5nHa
+NRhQgBsxdJMRp8lpyQTV0INwmi4Q1BewI9IyI4TLqOeAtdWZzzQ/RrYuYEIw1nN9g5prWZQI3pY4
+BRHWuYVZ3zjYe3K8LfwFiKPsBpg7dDiNzcOj/eOtvZ2NzQPee1G0xYsmwsGsEEpeskB29w6P68dc
+5OPFkUFdoRHSgMcUoIui3xWiD90D1XNFT1ZXV5ENXEDgpJvlFeaEpEtVtbNEaftcTaEPn3N6wy32
+QjyTyhnQAerANvyea6Pch8LBywyqCUgYiAC0bOgRzgp6n90nZwCCQQEYh1kv//39g72No/XD46eg
+8Nt7u8e7R08ebh6s5fNdrkr5I9sIqL5BfZqXV2fUNWgTYgQVIpAug7aZlzTovovsm33uzsJFh1Op
+iBih39naO9rdCBpF23G2ovTsUxsCjNeSfUh72auIw2psP9neqR8cH+5FHmM3kaFFcrTbONrf3zs4
+3IzUHs0GQqUalowcl3iMT9mx8H7gtQSlskCpmRJShTM0P8PddJ7DJrste4o+RkZGvKZQIONlpQxI
+OZ+BoIBLAPqnQxeCTpAZNFxAZY15HjohLxolgw37kJ7RBYxf0U3JGBa9F8aOakZGhQEKSNQ50wPd
+VcDbCvc9lBxxyoDVh/rw9OTMUvULOIn1NCfxzAhEeAOE3CG06TkQMfAEoBM6Oe/CgvD51Buw9lVR
+RiKgjSGdZ6sLy0DqO+SeFMBCEJaUsC1CtsIYLBE/REKwyfoNWGuWfowBS4j32MSOzPm0CQiCsAHH
+uE4FxssAjdevZi3sqIbKlrZEQ4F/gHLC/E3wEwg280pfmZ8B1F+PrRasfy57f+BiI+7Sl/+424wZ
+jmzshm54XUivd4E8/ImeDQyLpCQmpAnD/m5oM5kqMozQoS4RU8V7MkyaIJCSCqqP8hggXa8C56iH
+9hibf52JxC/yJ3gapc5QZPe1U2gQcU6iEBi1fgcSQrK91VgL/Z0eCwcnUC+kXcCeQBojlINmaP+U
+zN72Pp8pfDE/PzuClGL0QBJSBiKBLQF8eIQBN7ay0s+IwCXsH78UAn5f5khPt6ULioO4kHZiLh4A
+7tafbA4BxfQiwx387SAd5lhIVx7JxtAiCS5vYLxl8iJ8aMBo22CRweYarQs48SBbFX2RXiGWWA1V
+u7m50Tg+2Nyvbx8E9fIQMnRnHJ+wv8DU22spnQ6jkEgbR/sb4LiO608hY6w/3NnMyGA9AiJ7xgMV
+yTE+bDMdw4RiQCIDeBDqQjAOIaaF8r+VjyXEis36WTBkgK7T84SxNPS1YS6jpp4l74e9vM8bST7G
+e7mE+Bj6FcUAaY8VYVhOXWuxMgj25rwLT/NNdHedvup0cfSDmqqAijtYYFEx5AR3aSXyycHe7qPj
+9cfb+0ETMiyUnl7wOQiOKwQCvEcH9SfHB0e7u9u7jzLo67b46I7mdA2QUxA0arQ74O9cxyJ0MMjT
+d3qmTpqMNIExpwCJOtq84D8mxdEjjOqFsWmh/RoOJHBM+ATiE4InYBncc/+8ARIO/T2xDbjBR2sR
+onXOLQf8a6PxEAFHaGHOqY/RZBeHGHGcxGTqix74Y9vHoUauI60siYQDpQfvF0Mi1MjG3ie7O3v1
+jeOtnfojgG+FDozTo6iSfQhSMFkByQrHEuHi3MesB9MZMOJotU2qMT6kLEbRDF7KZUgH1wKziEYQ
+ZBaYYp3qhiuv4iGiDE+qIjzZ2dn7ZHMj0IE7pB5yAEguBR5+0aByRGKDcDiQINMyYOcFmdMNH64V
+xXZe+CAzDhTiY3Qg9Dh2Zvg5lbdyCCVwRINAOEyoiUb9Asc0XedMjhgGTUObzGyF4568VYg/NZPx
+HB8QcHogCn17QDccAlEDeygwksoibRmnijwHctwOGKy5w49SjeMAdsg8csFJ8ITTfZGAjVr/6HgL
+7BgSPkQbKciTP0OIRUklHzHWBZ0IQfjMBQbYnOugHCD8TCV7kgJChexwzBHH2oFWnmHh2LXLuPjo
+SBohHSDRXHh5ShCaDoVFzH50rAaejvAuAzvIyRFc8vHE+8F4SggStJZ3XKONMq3wdsLccoBBUEgG
+6beJdRbBK/p8NO2HqO9aQiPCDscLjlYK0ZyIaowIc8oqafQpxk0Lggw41Cb4g2La7Nm6CXTC7IiP
+GKvkwAHla1LUWp5UibkoYA8fdw7llfdyIFeDHnMa4OV4OwcpeTCGnzBGo2Ty1dbKB6/zkvxBxhsh
+OtgvjszgXpweb0DepOxzpDOStEFmsL3Bx5aDWIFfoOsPR5zBHcJfwIqnCTr4AjI7f/eZctdS7urk
+7uOVu09W7jZmwYM9iOAjU96kpeTcPBhMSoENSw7551ZC2ywmJprMxKkCsCv9jsPzXtA+MeMQnVRQ
+M2PGR6XmQFAKSqscBIESxrCzd3srd9uzXMFy2ZjAh4SVyjIc+ARBD846jY55MiSmwqEzWIpGhoEz
+mNqlJzQzpLjLLLDn3BJM54JC6YoZolEGIyRi0PZIoJj2pDUZBDEJ3QgNYzQO3d3Y293kpBYj43Io
+gY+OY05/iQnXpUgVLnn8eYkMyRFtTcxueB2j5d8nWWTVjIZYfk+OGQczq7kAJpq/CZB7uXC0orRQ
+FMMVz18VForPXw8NWmAJPgz9dc/Pv+sjmK1/l22kr/8QF/H1H6XFQukWqb5LpILjH/n6j4D/y2oB
+/1Msqik8o3mLEnF1/lcLteIN/6/jGM//yOTwV2wD6LFYqYzlf6myWEvwv1aq3qz/upZj9YNzywzW
+r6xli2ohS5gNqRuEL2vZo8MtZSn7wYPM6u2NvfXDZ/ubhAsE2T96uLO9TrJKPl/HrD6f3zjcIPs7
+241DSMoL+fzmLnjnju93V/L5fr8vc3/NsRDQy++LyaeLHahMgQKq7utZaEbUHkMH7uqQMz7IvLd6
+yi4eGPpqHn/hEpNJu/1gSHRX8/KJLBKMGyULFpOAkfGgJCxORdxuOC2fyFUf5Cm0m6wAh3WSJUei
+ZFHDXsfxkiR0A+d/ktCQ3DdNZg3BBmt0OkbXI4kVKZFFZEB1IL7PeEZOMCWHAMtlfGQguuDIw7gc
++AJlfJUchvPtQWjuQUINoTyUYxRTtHhyzWeuRCiPt3HVkh4uIwqWO3GkwgWAGMR7zPehM54a7fRt
+RSF1iNtE0mCBjspJfnZONd+8UEl0atDQIdUwWgYTrUvpWSB8AEusoZLLr1SiKAFRoxPtIWWp61I8
+eS+QufckB6gfMva9kAGJIfNID2QxMXk/XHB5cbnQLGqsxPSW3mT6Uquks+XFxeVKpbzEllhtaalZ
+0qpLS7S12KRsqVhqMa1WLLfoUnWRlprRllbzAapT4Tw+B54efVpm5UKBVprNSkUrLjG2qOnVGl1m
+5VplsdpiBVatlWrVJaYVaqVl2irWlhYrrKiXWlptmVb1keiv5gPiC12MTWeMYJCs4ktugAyN541e
+PqIFxwkNDYtMXSJEKUByNc8N1INvT1ow3v8n7MlXiAevHv/VapWb+P9ajun5HxqNK7dxZf6X4Kp2
+w//rON6A/8frEEY0gihiCnG4Ov/BDd7o/7Ucb8D/JxgyXsUKXJ3/pWrhJv+/luMN+H/APKfnatMP
+Gl6d/+Vq8Yb/13K8Af+37ZZzpXGhQvr4T7m4WBrJ/5vxn3d/fOPGf9a3HvIZ4u0g6XeTwyJ8NVJs
+2ZEajFSoE8eKgurHjQFJjRhXbCN9BGlC6c1zpvV8XJ79BoW3NcfG9UFD5Aj6bmi2N67wPtVOaZsd
+XnSHytf393fGtgmmYAOYgyuh3Iungm3JChaHx8mC8o0OdEgWa3CIiWN0QdExjY2Ff8R8xHZ0KzvB
+SBYuiRo91LcQjIIxHddSxd6UnePvxUUHu/Se5ueSqOw06q7WMXDlHATO+67huIZ/MX5oY0hA4yMk
+u43HRruD3hhf9HLsddqNiY7v9lh+ALyDarHL/L7jnh7hq3obTLyLN4KKwySwGdPF8Jp8b0ZUhCOG
+IHc2LgaE0wtcUcQLE7EWQE3SYLex4Wg9XBvgiaGdq6OCI5QeX8rl0TPmiUY1w9V6hh8MNHqEL+4a
+0TrzTn2n+/W0LReAfT09P8AlBSggT0FeLOZdU/Pf3qGzb8XxleL/0LWACWiNb2NC/AfZQTL+Xyze
+zP9dz/Gkvr17vL5TbzTW+NRTZmO7sb9Tf3aMC6bXUAaecyPwPLACz7k3vNHib8nxlfSfz33hNJPq
+n6coT7r+g+ZXakn9L93s/3I9xx2yHjBxgfj0lNmR2Vu+Kjo2WxtO+c4lxGOBmwX8L5dRMyq+DyD+
+RidI5Z2TDoTRkevTHkTWnu+0WpGbXbt9opRUzA0HNyF2Pvcj16anHWum09OjtUN4ymydupF7HxqW
+ASnnukTlpdGVD5peJwKG+6A4tqdAcKuU1aVY07aLc6QefwdCqaqIWaRNes5syGOLSpP5VClGC+qO
+VRE9KUdL2DRyJQm5vX/kG1HKeKYHGSFmCSOwxNl8DRutjHgI6W8b4i94XBrxtMmojZtDePB8OYYX
+puyaaYCiKxW1qhaHnjkugyeV+BMKKeCZWLk7Ck9ImniO6FV40WEQwwECRR+0XMYs6p6yKBfbnmMj
+IQtxyjcV2jWSt3DhPsCWY2xy3DbyFnvvYSHlzPB6wM6DzZ3NemOzWC6MA7YgozMZ/FLPZ27LG11k
+0GOr6zIPqVuKS1FTwxc1lBP9tLjkoMQsRdnjO5ZGffmjUBvSSjFJzZEtoi7EyB6HZ1aT6Qpn0DDo
+yN4ALifAGax8LAkw6Dd0ptC+PxmIr9e4ABJZYygUBUYBBDl1TnvdKYFHQvmdntW0qWFS33GVAorm
+clQaQP+il+C7uqg0cQU+BUvXitoos+WtczWICdYpREhUxTesTTARSLdFbvQiIoDWKPCmaiFPddoF
+iVHcczQfIJGLcQVIgsNN2qT8ttKmPuvTC8WDdvBxMaVgu4fVl8ugswXlBDKw8aAnVDtFTYrKV0kt
+pfUiKMKFi8Om4RJA69SnTVyXfaUSuE5HOXF0OrkYCLR/oTR7uB8ZWJaSWlO3cA37xCLCdF69BFrA
+NyxWumI5tCRXKgI+WzevSAcbDK+09mAr4752dAkXh5vOrtiM74LVwU2x3rCUDCEU1gVX8oZ12CDp
+Z2BHbOP8atTtO44Owcm5EP4aCGSaSEJoIbx93N0nwcAPnAIiY/zAMDQ3f1NC074XKGp5SZ0EeYJ6
+B47Ad8BPT1fkRY+5F1csc26ZVyhhOP4U1brccE2C6vmdKaBitnAScJdCDBxRnHRwEWhNBNNQ0Kdi
+G9NKUwCBzviGxh2+T83TySVc1p6u/155MkzI6+m65HcMV1dwW5gLJeFsJjfEo44pCIwv/no960qg
+6Hsn09rWuw6uI50O3KDWFEB8fsu/mK5K7pimE/UBKOrlFcCnR0RqxlQFPP10WhlhkFmBVU2zqwiD
+ISPlIVM5niuMAna7mlJQ0401wqH9QrjFVA1mnGkU1J1He+hQ0yqmL3vQcRGxq9Vaqvt90TV0YUFt
+5QT39IOcnKtrkXuxdOy5+ygAYGkyOlFTWEQCpmHFFQWigReYRpUxqk6FFnLh9oBIFva5lkhek/DJ
+TLc6BfBQLjkOEDf6LAPS6bA2BDsYwAdWaVIEz7mJYXgapQODETCmkMpB5rqOewy8t9lx3FEV00M2
+vnWA57sMDA7PCFNgcR9RYD/VNJG4ToCelOgN5SeCdsup+HZ6vgMug5o4wgLGIE3ZDNuAQKsAhE7j
+BgYSmK4ZWsRf45hHapFSobhUKJYKE7O7k5LTPNESKpPG+Gii03JcC9J2tCwT48XhBMlzy8XC9AVF
+yq+I4ZKkDKVXIJLewRCPGIxIjICNKwa9U3kOSIUzSLXwwWDO0MDNSMDAa6RzaOxg0BAkppzcLvEh
+pqU0UKTolGGdy/jutdMDTuU1o65GsGOCoIK4FKoK0iqtWpyhBefZNFmrh2sUlGU41ILCrC4mU45C
+zxwDx5jslmlovoKv8yh86CGtUjkUCfaOuRrr4jANdxXFNLlLGxhKwlpIOi0gXama2keZGGoyIWw6
+OE/teaaC750bmoIurFydmBY6pzzUmdwRCdhzTblQAlVommLgyLjLS+u5jHVC/54K67bhqQZRuUrb
+aAlRyCuBN04PsVOHCUfG/hilACErqSihv+FcEE5K+J00e84LgPxIL8vJKHGaoFqQJfgTnbccpUOL
+mKb/ntkC3yP0rqaW09yUGMHngXy6rwbpOy/xOisTTGsQtkqmJ+YVwi2Z4jfEj+L1/ZHA8lRtUo+l
+AoAMAy1NLxWohVY/DaDt0m4HNDYVyGK6QVMhvD6obipEnzX58697mu0f7PGV5n9PzixF7IPmpc0A
+T1j/UazUisn53yq+/3Uz//vujztioyXJxWAK+M0mflWyZzNZFenilz3w+yEZ5VPLK5aWnuDJealQ
+4WeeV7MyygaqqQr66lL3gu+IvQbBItz3ejiTeEZLutozGjijq4q4RF/DZY1Qwacrhx3c/KzhQ4Tb
+MF6ytUpheTGjKFTXIT3GMV9vjVeviyV/mPepQb3SdHRN2lLFxyC8tfrOjnK0i+teNtKqwSp46UkF
+0JZyaIg4VDTWUxcIJ33Pq4Xlq+DVAh29eitn1DR0nD1LFJU5A2dLwreIeuU84lrEeSwk/MRCxCUs
+JKz/QtTQL0Rt+sLAfE/iqFhYzgxnRL/5gsV4EX5B+6OolAIN3TET5Pm6FfctHW/8/lfk8aQ2Jrz/
+U6rVqsn3/6rlyo39v44j8f2n9HXwYNb5fhEpa+Hx0xoHYrtEL/Z9H75LRVcUkJ5lATeB85LbUogv
+CgV7VmB9cqk/pHdMM1qGFu4ZQSiC20RVB0HJCklEJQsktkxtgcRWrWYy63u7h5u7h40xH4nJq2r8
+OzHbu41DMAQheFAeAIdgD/j3ZEKIEMls5sP60zo8kpWl7UyYAfJubB+syY9p7Ahnmd9x2rG9Czgc
+AAnowdJcyL6zg09/3CEdxwwW8lNP7trB9/3MZHAIUG5+J7Z93jw42DtYIbhl+wPcEBDqxi3dgi/u
+5B2PiuXj4nsyWbK6OrvXqM8m91DMgODwr1e57TO+5T9/SYaAV4e2s0NyliUW83B1OpkzfGaRIv9s
+FZTN4VaD0CCk6dTMMFvHWjPQImKM+7YVcXO5yA6dghjZjNzFOmXHQ0kIHvgEXBG7IPJOZ1Q4A27G
+lzxHCCuIO1hNu0CiC2kzmc+Jcg5VINvltpxIbZLl0Re+PtJyerYOtEaIDN+9NLmhC+icoYvPXw2r
+pvywDTnycJdbIK1B+XYuoluG7BnuKdrnC/SzGS68YU9DhNb56KDYBkZUujIgSCYDiuWtzeUyI/YV
+518PG3y/Bi/5ZoN8K2C545+4id8Cmr2cvYNfAxIf/MFq59fmJEAu+N5Phm8vvippn1DsLKdqK8kY
+fM0p+FqKrFX5VHe00xUDeLY2AjiXyWhd3Iz6LXdK4zvAa92V+Rn481rCjexazERBx9g500JxgUqw
+J59/74vXcCE7gxZqbSYqZFnyHHBSNBR8jX/vYiCOcqvEUIuFWt56G+//41Vo2Eb6mAn5X7UKD+P+
+v1Ys3+R/13J8497/5DNP4btK4dZHeD1mYXq4f9Eqzp7gydnWvHXwqP5hvfqQLb883f2s0qnXajvV
+w40na2JLIgmYqDZhgIYr3vbn6bPa+sf6/MNnbm/5wl5ffjz/4mVRs9qpFce8ynC1T3X2kn7UXvqs
+opc/1p5tlR91T7baNftxpxCrdrCXUkip0puSKraVFH56pxTZBypA7D3j4ceWfr5XrrU/29rqzNsP
+9WrjY/3x6fxy82lvqzZ/Un/00rKdLdPvr/GSAwrkxyA0nsjToVTzivXD+YcX/Qvn5SNmsI86Wm/J
+6TzTPn3y0cMTt2s9apQa7bw33y1Mi9I49kyHUPOz3ofl8+Vi0/msvHvUbzrP2ptuvXFirBePHs3X
+Dvrny1tPXxof1iqb4xCKM9btjVWB7w+QHuAZvAg6BKLee66aOLqfH9ep4CsHkX6FtQmIPsNvEESe
+g+c0HxTBBq7m+ekwYUdiYDqaVHuxt8DMWJQsw78yOsXp0HkIDn0SScZ1uJjSwrieha/oDvN3jOIi
+wfTGsydzM5f53BVRLI5HcE69l8998FzdaBw38COrb5X6pVRhmNtyIZTBl4m9S/H5wciNfbPX3rbF
+rwIB8OWn++sNMZ/vXT5mJjgR75IPSFwGidFcvec7Fg5nXTa6jm8iRpeQLRn2Ni5XyOXGctZmns/0
+q4v6+L6p98ZqIb6M/vwdiHopBZ390zY2e23tjTJG00jqdHXeWK9rsl6ffz//xfzYHr19reEvsuhM
+f47fKBRbt8pVnmORuLocSXZNUsErVDx40/0b9Mb728n/NgyX4bz8xcg2Jr3/XS4vDuV/xZv3P6/l
++Ls//unvwM8f3/rOj+Elnv8u/EPS/zj8g5s/+f/IdwbwV9pc59bv/dIf/esf/rfv/otf/4WfXfzk
+n/3ii//4+q9+5l/9KPvJX5598hPf/R9f/ofv/K8fbT35k7+/vPj3v/ynZ1/+59yv/tl//9E//aW/
+sH/wb/e09Z/74dlfv/fhb/zKfyX/89/9wS/v9TO/u/k7ubP/c2uP/s5/+fMn//Jw4d7/dX7/9zPv
+/VHpp+z//YefvP+Tf/tblV97+tkP+v9pvfPbP/M3v/nw5//N10DQb9jxdvQ/vBrZxiT9Lwzt/1Yr
+1Go3+n8dx9sa/3vRAxfAt/UZbmMS/4vD/F8s3Yz/XcsB9h8N//ducVvP//1zuIePFuT1P7kl/MJ3
+B9PtOF3Ii//414HzzXFz3Bw3x83x1Y//D47qz9gAjgAA
+__LOGO_PAYLOAD__
+}
+
+val() { printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -1; }
+
+explain() {   # $1 = RESULT from the engine, $2 = DETAIL
+  case "$1" in
+    PATCHED)             echo "patched" ;;
+    NOT_PATCHED)         echo "not patched" ;;
+    NEEDS_REPAIR)        echo "launcher damaged, run apply to repair" ;;
+    UPDATE_AVAILABLE)    echo "a newer patch is available, run apply" ;;
+    UNDONE)              echo "patch removed, folder is back to how it was" ;;
+    NOT_A_LOGO_FOLDER)   echo "no LOGO!Soft Comfort installation in this folder" ;;
+    SETUP_FOLDER)        echo "this is the Siemens setup folder, not an installation" ;;
+    UNSUPPORTED_VERSION) echo "no patch for this version yet, nothing was changed" ;;
+    WRONG_CHIP)          echo "this patch is for $2 Macs" ;;
+    PROGRAM_RUNNING)     echo "LOGO!Soft Comfort is open, quit it and run again" ;;
+    NOT_ALLOWED)         echo "macOS did not allow the change to $2" ;;
+    DOWNLOAD_FLAG)       echo "files were copied straight from a download, install with the Siemens setup" ;;
+    CHECK_FAILED)        echo "check after patching failed ($2), everything was set back" ;;
+    *)                   echo "unexpected: $1 $2" ;;
+  esac
+}
+
+cmd=apply; folder=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    apply|status|undo|list) cmd="$1" ;;
+    --folder) [ $# -ge 2 ] || { echo "--folder needs a folder"; exit 2; }; shift; folder="$1" ;;
+    --folder=*) folder="${1#--folder=}" ;;
+    -h|--help) usage; exit 0 ;;
+    --version) echo "LOGO Patcher cli $VERSION"; exit 0 ;;
+    *) echo "Unknown argument: $1"; echo; usage; exit 2 ;;
+  esac
+  shift
+done
+
+T=$(mktemp -d "${TMPDIR:-/tmp}/logo-patcher.XXXXXX") || exit 3
+trap 'rm -rf "$T"' EXIT
+trap 'exit 1' INT TERM HUP
+payload | tr -d '\r' > "$T/payload.b64"
+if [ "$(shasum -a 256 "$T/payload.b64" | cut -d' ' -f1)" != "$PAYLOAD_SHA256" ] \
+   || ! base64 -d -i "$T/payload.b64" | tar -xzf - --no-same-owner -C "$T" 2>/dev/null; then
+  echo "This file is damaged (it was changed after it was built). Nothing was changed."; exit 3
+fi
+ENGINE="$T/patcher.sh"; export LOGO_PATCHES="$T/patches"
+
+echo "LOGO Patcher cli $VERSION: $cmd, $(date '+%Y-%m-%d %H:%M:%S'), running as $(id -un)"
+if [ "$cmd" = list ]; then /bin/bash "$ENGINE" list; exit 0; fi
+
+if [ -n "$folder" ]; then targets="$folder"; else targets=$(/bin/bash "$ENGINE" find-all); fi
+if [ -z "$targets" ]; then
+  echo "No LOGO!Soft Comfort installation found in the default folders. Nothing was changed."
+  echo "Run with 'list' to see them, or use --folder."
+  exit 10
+fi
+
+overall=0
+fail() { [ "$overall" -eq 0 ] && overall="$1"; }
+report() { printf '  %-16s %s\n' "$1" "$2"; [ -n "${3:-}" ] && printf '  %-16s %s\n' "" "$3"; }
+
+while IFS= read -r f; do
+  out=$(/bin/bash "$ENGINE" status "$f" </dev/null 2>&1); rc=$?; res=$(val "$out" RESULT)
+  if [ $rc -ne 0 ]; then report FAILED "$f" "$(explain "$res" "$(val "$out" DETAIL)")"; fail $rc; continue; fi
+  case "$cmd" in
+    status)
+      if [ "$res" = PATCHED ]; then report OK "$f" "$(val "$out" NAME), patch $(val "$out" PATCH) revision $(val "$out" REVISION)"
+      else report "NOT PATCHED" "$f" "$(explain "$res")"; fail 20; fi ;;
+    apply)
+      if [ "$res" = PATCHED ]; then report "ALREADY DONE" "$f" "$(val "$out" NAME)"; continue; fi
+      out=$(/bin/bash "$ENGINE" apply "$f" </dev/null 2>&1); rc=$?; res=$(val "$out" RESULT)
+      if [ $rc -eq 0 ]; then report PATCHED "$f" "$(val "$out" NAME), patch $(val "$out" PATCH)"
+      else report FAILED "$f" "$(explain "$res" "$(val "$out" DETAIL)")"; fail $rc; fi ;;
+    undo)
+      if [ "$res" = NOT_PATCHED ]; then report "NOTHING TO DO" "$f" "not patched"; continue; fi
+      out=$(/bin/bash "$ENGINE" undo "$f" </dev/null 2>&1); rc=$?; res=$(val "$out" RESULT)
+      if [ $rc -eq 0 ]; then report UNDONE "$f"
+      else report FAILED "$f" "$(explain "$res" "$(val "$out" DETAIL)")"; fail $rc; fi ;;
+  esac
+done <<__LOGO_TARGETS__
+$targets
+__LOGO_TARGETS__
+
+exit "$overall"

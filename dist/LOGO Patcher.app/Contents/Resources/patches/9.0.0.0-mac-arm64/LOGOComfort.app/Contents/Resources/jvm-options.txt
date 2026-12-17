@@ -1,0 +1,18 @@
+# Java options, taken from Siemens' own launcher (LOGOComfort.app, V9.0.0.0). One option per line.
+-Xms128M
+-Xmx2048M
+-Xss7m
+-Djava.library.path=bin
+-Dsun.java2d.uiScale.enabled=true
+-XX:ThreadStackSize=4096
+--add-exports=java.desktop/com.sun.java.swing.plaf.windows=ALL-UNNAMED
+--add-exports=java.desktop/sun.swing=ALL-UNNAMED
+--add-exports=java.base/sun.net.util=ALL-UNNAMED
+--add-exports=java.base/sun.security.x509=ALL-UNNAMED
+--add-exports=java.desktop/sun.font=ALL-UNNAMED
+--add-exports=java.base/sun.security.validator=ALL-UNNAMED
+--module-path=lib/javafx/lib
+--add-modules=javafx.base,javafx.controls,javafx.fxml,javafx.graphics,javafx.media,javafx.swing,javafx.web
+--add-exports=java.desktop/com.apple.eio=ALL-UNNAMED
+--add-opens=java.desktop/java.awt=ALL-UNNAMED
+--add-opens=java.desktop/java.awt.color=ALL-UNNAMED

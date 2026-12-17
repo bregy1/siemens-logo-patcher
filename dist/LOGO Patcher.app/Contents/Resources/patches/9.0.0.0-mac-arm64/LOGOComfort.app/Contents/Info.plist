@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>local.logo-patcher.launcher.9.0.0.0-mac-arm64</string>
+	<key>CFBundleName</key>
+	<string>LOGOComfort</string>
+	<key>CFBundleDisplayName</key>
+	<string>LOGOComfort</string>
+	<key>CFBundleExecutable</key>
+	<string>LOGOComfort</string>
+	<key>CFBundleIconFile</key>
+	<string>launcher.icns</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>CFBundleGetInfoString</key>
+	<string>Launcher for LOGO!Soft Comfort V9.0, installed by LOGO Patcher (not a Siemens product)</string>
+	<key>LSArchitecturePriority</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>LOGO!Soft Comfort needs the local network to connect to your LOGO! device.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>LOGO!Soft Comfort opens and saves your circuit programs here.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>LOGO!Soft Comfort opens and saves your circuit programs here.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>LOGO!Soft Comfort opens and saves your circuit programs here.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>LOGO!Soft Comfort opens and saves your circuit programs here.</string>
+</dict>
+</plist>

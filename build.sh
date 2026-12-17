@@ -4,7 +4,18 @@
 #        ./build.sh launchers  only the launchers, into build/
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION="1.2"
+VERSION="1.3"
+
+# dist/ is published in the repository, so it is built from repository content only.
+# --with-siemens-icon adds Siemens' icon (kept locally, see .gitignore) and builds into dist-local/.
+ONLY_LAUNCHERS=0; WITH_ICON=0; OUT=dist
+for a in "$@"; do
+  case "$a" in
+    launchers) ONLY_LAUNCHERS=1 ;;
+    --with-siemens-icon) WITH_ICON=1; OUT=dist-local ;;
+    *) echo "Usage: ./build.sh [launchers] [--with-siemens-icon]"; exit 2 ;;
+  esac
+done
 
 # Only tools that are part of macOS itself. Placeholders such as git, python3 or strings
 # trigger the "install command line developer tools" prompt, so they are refused here.
@@ -29,8 +40,10 @@ build_launcher() {   # $1 = patch folder, $2 = output folder
   cp src/launcher/launch.sh "$out/Contents/MacOS/LOGOComfort"; chmod 755 "$out/Contents/MacOS/LOGOComfort"
   cp "$p/classpath.txt" "$p/jvm-options.txt" "$out/Contents/Resources/"
   # The icon belongs to Siemens and is not in the repository: tools/new-patch.sh copies it from their media.
-  if [ -f "$p/launcher.icns" ]; then cp "$p/launcher.icns" "$out/Contents/Resources/"
-  else echo "note: no launcher.icns in $p, the launcher gets the default icon"; fi
+  if [ "$WITH_ICON" = 1 ]; then
+    if [ -f "$p/launcher.icns" ]; then cp "$p/launcher.icns" "$out/Contents/Resources/"
+    else echo "note: no launcher.icns in $p, the launcher gets the default icon"; fi
+  fi
   printf 'MAIN_CLASS=%q\nDISPLAY_NAME=%q\n' "$(get "$p" mainClass)" "$(get "$p" displayName)" > "$out/Contents/Resources/launcher.conf"
   xattr -cr "$out"
   codesign --force --sign - "$out" 2>/dev/null
@@ -46,11 +59,11 @@ for p in patches/*/; do
   build_launcher "$p" "build/patches/$id"
   echo "built launcher for $id"
 done
-[ "${1:-}" = launchers ] && exit 0
+[ "$ONLY_LAUNCHERS" = 1 ] && exit 0
 
 # --- the patcher app ---
-APP="dist/LOGO Patcher.app"
-rm -rf dist; mkdir -p dist
+APP="$OUT/LOGO Patcher.app"
+rm -rf "$OUT"; mkdir -p "$OUT"
 osacompile -o "$APP" src/patcher/main.applescript
 RES="$APP/Contents/Resources"
 cp src/patcher/patcher.sh "$RES/patcher.sh"; chmod 755 "$RES/patcher.sh"
@@ -62,11 +75,11 @@ plutil -replace CFBundleVersion -string "$VERSION" "$I"
 xattr -cr "$APP"
 codesign --force --sign - "$APP" 2>/dev/null
 codesign --verify --strict "$APP"
-ditto -c -k --keepParent "$APP" "dist/LOGO-Patcher-$VERSION.zip"
+ditto -c -k --keepParent "$APP" "$OUT/LOGO-Patcher-$VERSION.zip"
 echo "built $APP with $(ls "$RES/patches" | wc -l | tr -d ' ') patch(es)"
 
 # --- the command line patcher: one self-contained file, for device management ---
-CLI="dist/LOGO Patcher cli"
+CLI="$OUT/LOGO Patcher cli"
 S=$(mktemp -d); trap 'rm -rf "$S"' EXIT
 mkdir "$S/p"; cp src/patcher/patcher.sh "$S/p/"; ditto build/patches "$S/p/patches"; xattr -cr "$S/p"
 COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs --uid 0 --gid 0 -czf "$S/p.tgz" -C "$S/p" patcher.sh patches
@@ -79,3 +92,11 @@ awk -v ver="$VERSION" -v sha="$(shasum -a 256 "$S/p.b64" | cut -d' ' -f1)" -v us
 chmod 755 "$CLI"
 sh -n "$CLI"
 echo "built $CLI ($(du -k "$CLI" | cut -f1) KB)"
+
+# The published build must not contain Siemens' icon, neither in the app nor packed into the cli.
+if [ "$WITH_ICON" = 0 ]; then
+  if find "$OUT" -name launcher.icns | grep -q . \
+     || sed -n '/^payload()/,/^__LOGO_PAYLOAD__$/p' "$CLI" | sed '1d;$d' | base64 -d | tar -tzf - | grep -q launcher.icns; then
+    echo "error: Siemens' icon ended up in $OUT"; exit 1
+  fi
+fi
